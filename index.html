@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>𝐌ᴏʀᴛ𝐚𝐥 𝐆ᴏᴅ𝐬 𝐌ᴇɴ𝐔</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body { background: radial-gradient(circle at top, #111218 0%, #07080c 60%); color: #e8e9ee; font-family: 'Inter', sans-serif; }
+        .card { background: rgba(18,19,26,0.72); border: 1px solid rgba(245,196,81,0.14); border-radius: 16px; padding: 26px; box-shadow: 0 8px 40px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04); backdrop-filter: blur(12px); }
+        .input-field { background: #0b0c12; border: 1px solid #242636; color: #e8e9ee; border-radius: 10px; padding: 10px 14px; width: 100%; font-size: 13px; transition: .25s; }
+        .input-field:focus { border-color: #f5c451; box-shadow: 0 0 0 3px rgba(245,196,81,0.12); outline: none; }
+        .btn-green { background: linear-gradient(180deg, #f5c451, #d9a52e); color: #0b0c12; border-radius: 10px; padding: 10px 18px; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: .3px; border: none; transition: .25s; box-shadow: 0 4px 18px rgba(245,196,81,0.25); }
+        .btn-green:hover { filter: brightness(1.08); box-shadow: 0 6px 26px rgba(245,196,81,0.4); }
+        .btn-red { background: transparent; color: #ff4d6d; border: 1px solid #ff4d6d; border-radius: 10px; padding: 10px 18px; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: .3px; transition: .25s; }
+        .btn-red:hover { background: rgba(255,77,109,0.12); box-shadow: 0 0 18px rgba(255,77,109,0.25); }
+        .terminal { background: #05060a; border: 1px solid #1c1e2a; border-radius: 12px; padding: 18px; height: 280px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #8ff6ff; line-height: 1.5; box-shadow: inset 0 0 30px rgba(0,255,255,0.04); }
+        .terminal div { margin-bottom: 3px; }
+        .title { text-align: center; font-size: 30px; font-weight: 800; letter-spacing: 3px; background: linear-gradient(90deg, #f5c451, #8ff6ff, #f5c451); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 26px; }
+        .sidebar-item { background: rgba(24,26,36,0.85); border-radius: 10px; padding: 10px 14px; border-left: 3px solid #f5c451; display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 8px; }
+    </style>
+</head>
+<body class="p-8 flex justify-center items-center min-h-screen">
+    <div class="w-full max-w-5xl flex gap-6">
+        <div class="w-1/3 space-y-4">
+            <div class="card">
+                <h2 class="text-sm font-bold uppercase tracking-widest mb-1" style="color:#f5c451">Control Deck</h2>
+                <p class="text-[11px] text-gray-500 mb-4">live · auto-refresh 2s</p>
+                <div id="token-list" class="space-y-2">
+                    <div class="text-xs text-gray-500 italic">No tokens running...</div>
+                </div>
+            </div>
+        </div>
+        <div class="w-2/3 space-y-6">
+            <div class="title">𝐌ᴏʀᴛ𝐚𝐥 𝐆ᴏᴅ𝐬 𝐌ᴇɴ𝐔</div>
+            <div class="card">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">SINGLE TOKEN</label>
+                        <input type="text" id="bot-token" class="input-field">
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">OWNER ID</label>
+                        <input type="text" id="owner-id" class="input-field">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="text-xs text-gray-400 block mb-1">MULTI TOKENS (Comma or newline separated)</label>
+                    <textarea id="multi-tokens" class="input-field h-16"></textarea>
+                </div>
+                <div class="flex space-x-3">
+                    <button onclick="startBot()" class="btn-green w-full">Start Bot</button>
+                    <button onclick="stopBot()" class="btn-red w-full">Stop Bot</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="text-sm font-bold uppercase tracking-widest" style="color:#f5c451">Terminal Output</h2>
+                    <span class="text-xs text-gray-500">Live Logs</span>
+                </div>
+                <div id="terminal-box" class="terminal">
+                    <div class="text-gray-500">Waiting for bot to start...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        let logInterval = null;
+        function ansiToHtml(s) {
+            return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                    .replace(/\x1b\[36m/g, '<span style="color:#8ff6ff">')
+                    .replace(/\x1b\[0m/g, '</span>');
+        }
+        async function startBot() {
+            const singleToken = document.getElementById('bot-token').value.trim();
+            const multiTokens = document.getElementById('multi-tokens').value.trim();
+            const ownerId = document.getElementById('owner-id').value.trim();
+            if (!singleToken && !multiTokens) return alert("Token required.");
+            if (!ownerId) return alert("Owner ID required.");
+            const res = await fetch('/api/start', { method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ token: singleToken, multi_tokens: multiTokens, owner_id: ownerId }) });
+            if (res.ok) startLogPolling(); else alert("Failed to start.");
+        }
+        async function stopBot() {
+            await fetch('/api/stop', { method: 'POST' });
+            document.getElementById('terminal-box').innerHTML = '<div class="text-gray-500">Bot stopped.</div>';
+            if (logInterval) clearInterval(logInterval);
+            document.getElementById('token-list').innerHTML = '<div class="text-xs text-gray-500 italic">No tokens running...</div>';
+        }
+        function startLogPolling() {
+            const terminal = document.getElementById('terminal-box');
+            const tokenList = document.getElementById('token-list');
+            if (logInterval) clearInterval(logInterval);
+            async function fetchLogs() {
+                try {
+                    const res = await fetch('/api/logs');
+                    const data = await res.json();
+                    if (data.logs && data.logs.length > 0) {
+                        terminal.innerHTML = data.logs.map(l => `<div>${ansiToHtml(l)}</div>`).join('');
+                        terminal.scrollTop = terminal.scrollHeight;
+                    }
+                    if (data.tokens && Object.keys(data.tokens).length > 0) {
+                        tokenList.innerHTML = Object.entries(data.tokens).map(([name, info]) => {
+                            const now = Math.floor(Date.now() / 1000);
+                            const diff = now - info.start_time;
+                            const h = Math.floor(diff / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
+                            return `<div class="sidebar-item"><div class="flex flex-col"><span class="text-white font-bold text-[10px]">${name}</span><span style="color:#f5c451" class="text-[9px]">${h}h ${m}m ${s}s</span></div><div class="flex items-center"><div class="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_5px_rgba(0,255,0,0.5)]"></div></div></div>`;
+                        }).join('');
+                    } else if (data.logs && data.logs.length > 0) {
+                        tokenList.innerHTML = '<div class="text-xs text-gray-500 italic">Connecting...</div>';
+                    }
+                } catch (e) {}
+            }
+            fetchLogs();
+            logInterval = setInterval(fetchLogs, 2000);
+        }
+    </script>
+</body>
+</html>
