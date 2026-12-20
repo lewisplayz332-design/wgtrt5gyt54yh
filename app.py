@@ -1,4 +1,4 @@
-# language: Python, file: app.py, runtime: Python 3.10+
+# language: Python, file: app.py, runtime: Python 3.12
 import os, sys, json, re, time, threading, subprocess
 from collections import deque
 from flask import Flask, request, jsonify, send_from_directory
@@ -38,7 +38,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(BASE_DIR, "antinuke_state.json")
 PREFIX = "!"
 
-# optional boot-banner channel (env: BOOT_CHANNEL_ID). 0 = skip banner.
 BOOT_CHANNEL_ID = int(os.environ.get("BOOT_CHANNEL_ID", "0") or "0")
 
 LIMITS = {
@@ -1642,9 +1641,15 @@ async def _background_tasks():
     save_state()
 
 def _run_bot(token):
-    load_state()
-    _background_tasks.start()
-    bot.run(token, log_handler=None)
+    try:
+        print(f"[BOT_START] token=...{token[-6:]}", flush=True)
+        load_state()
+        _background_tasks.start()
+        bot.run(token, log_handler=None)
+        print("[BOT_EXIT] bot.run returned", flush=True)
+    except BaseException:
+        traceback.print_exc()
+        print(f"[BOT_ERR] {token[-6:]} crashed", flush=True)
 
 def _main():
     for t in BOT_TOKENS:
@@ -1657,7 +1662,7 @@ if __name__ == "__main__":
 '''
 
 # ==================================================================
-# FLASK CONTROL DECK — env driven, HTML → spawn bot_run.py
+# FLASK CONTROL DECK
 # ==================================================================
 _procs = {}
 _reg_lock = threading.Lock()
@@ -1679,14 +1684,20 @@ def _materialize_bot():
     with open(BOT_FILE, "w", encoding="utf-8") as f:
         f.write(BOT_SCRIPT.lstrip("\n"))
 
+def _clean_token(t):
+    t = (t or "").strip().strip('"').strip("'")
+    if t.lower().startswith("bot "):
+        t = t[4:].strip()
+    return t
+
 def _parse_tokens(payload):
     out = []
-    single = (payload.get("token") or "").strip()
+    single = _clean_token(payload.get("token"))
     if single: out.append(single)
     multi = (payload.get("multi_tokens") or "").strip()
     if multi:
         for t in re.split(r"[\s,]+", multi):
-            t = t.strip()
+            t = _clean_token(t)
             if t: out.append(t)
     seen = set(); final = []
     for t in out:
@@ -1718,34 +1729,27 @@ def _stop_all():
         _log(f"[app] stopped {name} pid={p.pid}")
 
 def _learn_usernames():
-    """Scan recent log lines for [BOTNAME] and attach to the most recent spawn."""
     if not os.path.exists(LOG_FILE): return
     try:
         with open(LOG_FILE, "r", encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()[-200:]
-    except Exception:
-        return
+    except Exception: return
     for ln in lines:
         if ln.startswith("[BOTNAME] "):
             name = ln[len("[BOTNAME] "):].strip()
             with _reg_lock:
-                # attach to the newest entry that has no username yet
                 for k, info in reversed(list(_procs.items())):
                     if not info.get("username"):
-                        info["username"] = name
-                        break
+                        info["username"] = name; break
 
 def _snapshot_tokens():
     _learn_usernames()
     with _reg_lock:
         out = {}
         for name, info in _procs.items():
-            out[name] = {
-                "start_time": info["start_time"],
-                "pid": info["proc"].pid,
-                "alive": info["proc"].poll() is None,
-                "username": info.get("username") or name,
-            }
+            out[name] = {"start_time": info["start_time"], "pid": info["proc"].pid,
+                         "alive": info["proc"].poll() is None,
+                         "username": info.get("username") or name}
         return out
 
 @app.route("/", methods=["GET"])
